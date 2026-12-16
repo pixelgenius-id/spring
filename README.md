@@ -42,7 +42,8 @@ Use the `vexanium` branch for Vexanium mainnet production. This branch tracks Sp
 
 ### Install via Homebrew (macOS)
 ```bash
-brew install pixelgenius-id/spring/spring
+brew tap pixelgenius-id/spring
+brew install spring
 ```
 
 ### Build from Source (Unified Script)
