@@ -16,6 +16,7 @@ include( GNUInstallDirs )
 include( MASSigning )
 include( AddTestHelpers )
 
+set( CMAKE_C_STANDARD 17 )
 set( CMAKE_CXX_STANDARD 20 )
 set( CMAKE_CXX_EXTENSIONS ON )
 set( CXX_STANDARD_REQUIRED ON)
@@ -46,6 +47,10 @@ set( SPRING_UTIL_EXECUTABLE_NAME spring-util )
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU")
     if (CMAKE_CXX_COMPILER_VERSION VERSION_LESS 10.2)
         message(FATAL_ERROR "GCC version must be at least 10.2.0!")
+    endif()
+    if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 13.0)
+        # GCC 13-15 (Ubuntu 24.04 - 26.04) removed transitive <cstdint> includes from libstdc++ headers
+        set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include cstdint" )
     endif()
 endif()
 

@@ -71,20 +71,41 @@ curl -fL --retry 3 -o "${WORKDIR}/${TARBALL}" "${URL}"
 echo "[install_llvm11] Extracting ${TARBALL}..."
 tar -xf "${WORKDIR}/${TARBALL}" -C "${WORKDIR}"
 
+LLVM_SRC="${WORKDIR}/llvm-project-${LLVM_VERSION}.src/llvm"
+
+# Patch installed public LLVM 11 headers so consumers (e.g. eos-vm-oc LLVMJIT.cpp)
+# also compile cleanly under GCC 13/14/15 on Ubuntu 24.04 - 26.04.
+python3 - "${LLVM_SRC}" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for rel in ("include/llvm/Support/Signals.h", "include/llvm/ADT/SmallVector.h"):
+    p = root / rel
+    if p.exists():
+        txt = p.read_text()
+        if "#include <cstdint>" not in txt:
+            lines = txt.splitlines(keepends=True)
+            for idx, line in enumerate(lines):
+                if line.startswith("#include "):
+                    lines.insert(idx, "#include <cstdint>\n")
+                    p.write_text("".join(lines))
+                    break
+PY
+
 GENERATOR_ARGS=()
 if command -v ninja >/dev/null 2>&1; then
   GENERATOR_ARGS=(-GNinja)
 fi
 
-# GCC 13/14/15 removed transitive <cstdint> and <limits> includes from libstdc++ headers.
-# Force-including them allows LLVM 11.1.0 to compile cleanly on Ubuntu 24.04 - 26.04.
+# GCC 13/14/15 removed transitive <cstdint> and <limits> includes from libstdc++ headers,
+# and GCC 15 defaults C to gnu23. Force C17 + cstdint/limits for Ubuntu 24.04 - 26.04.
 COMPAT_CXXFLAGS="-include cstdint -include limits -Wno-deprecated-declarations"
 
 echo "[install_llvm11] Configuring static LLVM ${LLVM_VERSION} (jobs=${JOBS}, prefix=${PREFIX})..."
-cmake -S "${WORKDIR}/llvm-project-${LLVM_VERSION}.src/llvm" \
+cmake -S "${LLVM_SRC}" \
       -B "${WORKDIR}/build" \
       "${GENERATOR_ARGS[@]}" \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_C_STANDARD=17 \
       -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
       -DCMAKE_CXX_FLAGS="${COMPAT_CXXFLAGS}" \
       -DLLVM_TARGETS_TO_BUILD="host" \
