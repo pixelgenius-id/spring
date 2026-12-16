@@ -1,0 +1,132 @@
+name: Build Release Packages (macOS & Ubuntu)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-14
+          - arch: x86_64
+            runner: macos-15-intel
+    steps:
+      - name: Check if macOS release asset already exists
+        id: check_asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name' 2>/dev/null | grep -q "macos-${{ matrix.arch }}\.tar\.gz$"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository with submodules
+        if: steps.check_asset.outputs.exists != 'true'
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Build and package vex-spring
+        if: steps.check_asset.outputs.exists != 'true'
+        run: |
+          chmod +x ./scripts/build.sh
+          ./scripts/build.sh --install-deps --package
+
+      - name: Generate SHA256 checksums
+        if: steps.check_asset.outputs.exists != 'true'
+        run: |
+          cd build
+          shasum -a 256 vex-spring-*-macos-*.tar.gz vex-spring-*-macos-*.tar.zst > "vex-spring-macos-${{ matrix.arch }}.sha256"
+          cat "vex-spring-macos-${{ matrix.arch }}.sha256"
+
+      - name: Upload macOS packages
+        if: steps.check_asset.outputs.exists != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vex-spring-macos-${{ matrix.arch }}
+          path: |
+            build/vex-spring-*-macos-*.tar.gz
+            build/vex-spring-*-macos-*.tar.zst
+            build/vex-spring-macos-${{ matrix.arch }}.sha256
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.check_asset.outputs.exists != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            build/vex-spring-*-macos-*.tar.gz
+            build/vex-spring-*-macos-*.tar.zst
+            build/vex-spring-macos-${{ matrix.arch }}.sha256
+
+  build-ubuntu:
+    name: Build Ubuntu ${{ matrix.ubuntu }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ubuntu: "22.04"
+            runner: ubuntu-22.04
+          - ubuntu: "24.04"
+            runner: ubuntu-24.04
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Cache static LLVM 11 (Ubuntu 24.04+)
+        if: matrix.ubuntu != '22.04'
+        uses: actions/cache@v4
+        with:
+          path: /opt/llvm-11
+          key: llvm-11.1.0-ubuntu-${{ matrix.ubuntu }}-x86_64
+
+      - name: Build and package vex-spring
+        run: |
+          chmod +x ./scripts/build.sh ./scripts/install_llvm11.sh
+          ./scripts/build.sh --install-deps --prefix /usr --package
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd build
+          sha256sum vex-spring_*.deb vex-spring-*.tar.zst > "vex-spring-ubuntu-${{ matrix.ubuntu }}-amd64.sha256"
+          cat "vex-spring-ubuntu-${{ matrix.ubuntu }}-amd64.sha256"
+
+      - name: Upload Ubuntu packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: vex-spring-ubuntu-${{ matrix.ubuntu }}-amd64
+          path: |
+            build/vex-spring_*.deb
+            build/vex-spring-*.tar.zst
+            build/vex-spring-ubuntu-${{ matrix.ubuntu }}-amd64.sha256
+
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            build/vex-spring_*.deb
+            build/vex-spring-*.tar.zst
+            build/vex-spring-ubuntu-${{ matrix.ubuntu }}-amd64.sha256

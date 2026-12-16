@@ -8,7 +8,11 @@ set(BN256_INSTALL_COMPONENT "dev")
 set( Boost_USE_MULTITHREADED      ON )
 set( Boost_USE_STATIC_LIBS ON CACHE STRING "ON or OFF" )
 # don't include boost mysql library as it does a find_package(OpenSSL) thus finding the system openssl which could conflict with the bundled boringssl
-set( BOOST_EXCLUDE_LIBRARIES "mysql" )
+# exclude boost locale as it is unused and triggers a source_group(TREE) prefix error on CMake >= 3.29 / 4.x
+set( BOOST_EXCLUDE_LIBRARIES "mysql;locale" )
+set( BOOST_IOSTREAMS_ENABLE_BZIP2 OFF CACHE BOOL "Disable Boost.Iostreams bzip2" )
+set( BOOST_IOSTREAMS_ENABLE_LZMA  OFF CACHE BOOL "Disable Boost.Iostreams lzma" )
+set( BOOST_IOSTREAMS_ENABLE_ZSTD  OFF CACHE BOOL "Disable Boost.Iostreams zstd" )
 add_subdirectory( boost EXCLUDE_FROM_ALL )
 
 add_subdirectory( libfc )

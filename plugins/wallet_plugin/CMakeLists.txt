@@ -2,7 +2,7 @@ file(GLOB HEADERS "include/eosio/wallet_plugin/*.hpp")
 
 if(APPLE)
   set(SE_WALLET_SOURCES se_wallet.cpp macos_user_auth.m)
-  set_source_files_properties(macos_user_presence.m PROPERTIES COMPILE_FLAGS "-x objective-c")
+  set_source_files_properties(macos_user_auth.m PROPERTIES COMPILE_FLAGS "-x objective-c")
 
   find_library(security_framework Security)
   find_library(localauthentication_framework LocalAuthentication)

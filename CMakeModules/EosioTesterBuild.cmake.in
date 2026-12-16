@@ -1,4 +1,4 @@
-cmake_minimum_required( VERSION 3.5 )
+cmake_minimum_required( VERSION 3.16 )
 message(STATUS "Setting up Eosio Tester @VERSION_FULL@ at @EOS_ROOT_DIR@")
 
 set(CMAKE_CXX_COMPILER @CMAKE_CXX_COMPILER@)
@@ -37,7 +37,10 @@ add_compile_definitions(BOOST_UNORDERED_DISABLE_NEON)
 
 set( Boost_USE_MULTITHREADED      ON )
 set( Boost_USE_STATIC_LIBS ON CACHE STRING "ON or OFF" )
-set( BOOST_EXCLUDE_LIBRARIES "mysql" )
+set( BOOST_EXCLUDE_LIBRARIES "mysql;locale" )
+set( BOOST_IOSTREAMS_ENABLE_BZIP2 OFF CACHE BOOL "Disable Boost.Iostreams bzip2" )
+set( BOOST_IOSTREAMS_ENABLE_LZMA  OFF CACHE BOOL "Disable Boost.Iostreams lzma" )
+set( BOOST_IOSTREAMS_ENABLE_ZSTD  OFF CACHE BOOL "Disable Boost.Iostreams zstd" )
 
 add_subdirectory( @CMAKE_SOURCE_DIR@/libraries/boost ${PROJECT_BINARY_DIR}/libraries/boost EXCLUDE_FROM_ALL)
 
@@ -61,6 +64,11 @@ find_library(libbuiltins builtins @CMAKE_BINARY_DIR@/libraries/builtins NO_DEFAU
 #Ubuntu build requires rt library to be specified explicitly
 if(UNIX AND NOT APPLE)
   find_library(LIBRT rt)
+endif()
+
+if(APPLE)
+  find_library(security_framework Security)
+  find_library(corefoundation_framework CoreFoundation)
 endif()
 
 set(EOSIO_WASM_RUNTIMES @EOSIO_WASM_RUNTIMES@)
@@ -104,6 +112,8 @@ target_link_libraries(EosioChain INTERFACE
    ${LLVM_LIBS}
 
    ${PLATFORM_SPECIFIC_LIBS}
+   ${security_framework}
+   ${corefoundation_framework}
 
    ${WRAP_MAIN}
    Threads::Threads
@@ -119,7 +129,7 @@ target_include_directories(EosioChain INTERFACE
                               @CMAKE_SOURCE_DIR@/libraries/softfloat/source/include
                               @CMAKE_SOURCE_DIR@/libraries/appbase/include
                               @CMAKE_SOURCE_DIR@/libraries/chainbase/include
-                              @CMAKE_SOURCE_DIR@/libraries/wasm-jit/include )
+                              @CMAKE_SOURCE_DIR@/libraries/wasm-jit/Include )
 
 
 #adds -lrt and -latomic. Ubuntu eosio.contracts build breaks without this

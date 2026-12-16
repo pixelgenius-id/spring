@@ -1,6 +1,13 @@
 cmake_minimum_required( VERSION 3.16 )
 
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0" AND NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+    set(CMAKE_POLICY_VERSION_MINIMUM "3.5")
+endif()
+
 project( vex-spring )
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" CACHE PATH "Install path prefix" FORCE)
+endif()
 include(CTest)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
@@ -16,7 +23,7 @@ set( CXX_STANDARD_REQUIRED ON)
 set(VERSION_MAJOR 1)
 set(VERSION_MINOR 2)
 set(VERSION_PATCH 2)
-# set(VERSION_SUFFIX rc3)
+set(VERSION_SUFFIX beta.1)
 
 if(VERSION_SUFFIX)
     set(VERSION_FULL "${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}-${VERSION_SUFFIX}")
@@ -56,23 +63,67 @@ set(ENABLE_MULTIVERSION_PROTOCOL_TEST FALSE CACHE BOOL "Enable nodeos multiversi
 
 option(ENABLE_OC "Enable eosvm-oc on supported platforms" ON)
 
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+   list(LENGTH CMAKE_OSX_ARCHITECTURES _osx_arch_count)
+   if(_osx_arch_count EQUAL 1)
+      set(SPRING_TARGET_ARCH "${CMAKE_OSX_ARCHITECTURES}")
+   else()
+      set(SPRING_TARGET_ARCH "universal")
+   endif()
+else()
+   set(SPRING_TARGET_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
+if(APPLE)
+   if(SPRING_TARGET_ARCH MATCHES "^(arm64|aarch64)$" AND EXISTS "/opt/homebrew")
+      set(SPRING_HOMEBREW_PREFIX "/opt/homebrew")
+   elseif(SPRING_TARGET_ARCH MATCHES "^(x86_64|amd64)$" AND EXISTS "/usr/local")
+      set(SPRING_HOMEBREW_PREFIX "/usr/local")
+   elseif(EXISTS "/opt/homebrew")
+      set(SPRING_HOMEBREW_PREFIX "/opt/homebrew")
+   elseif(EXISTS "/usr/local")
+      set(SPRING_HOMEBREW_PREFIX "/usr/local")
+   endif()
+   if(SPRING_HOMEBREW_PREFIX AND NOT "${SPRING_HOMEBREW_PREFIX}" IN_LIST CMAKE_PREFIX_PATH)
+      list(PREPEND CMAKE_PREFIX_PATH "${SPRING_HOMEBREW_PREFIX}")
+   endif()
+endif()
+
 # WASM runtimes to enable. Each runtime in this list will have:
 #  * definition EOSIO_<RUNTIME>_RUNTIME_ENABLED defined in public libchain interface
 #  * ctest entries with --runtime
 if(ENABLE_OC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT WIN32)
-   if("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux" AND "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "x86_64")
+   if("${CMAKE_SYSTEM_NAME}" STREQUAL "Linux" AND "${SPRING_TARGET_ARCH}" STREQUAL "x86_64")
       list(APPEND EOSIO_WASM_RUNTIMES eos-vm-oc)
+      # Auto-discover LLVM 7..11 in common Ubuntu 22.04-26.04 locations before falling back to default search
+      if(NOT DEFINED LLVM_DIR AND NOT DEFINED LLVM_ROOT)
+         foreach(_llvm_candidate
+                 "/opt/llvm-11/lib/cmake/llvm"
+                 "$ENV{HOME}/.local/llvm-11/lib/cmake/llvm"
+                 "/usr/lib/llvm-11/lib/cmake/llvm"
+                 "/usr/lib/llvm-10/lib/cmake/llvm"
+                 "/usr/lib/llvm-9/lib/cmake/llvm")
+            if(EXISTS "${_llvm_candidate}/LLVMConfig.cmake")
+               set(LLVM_DIR "${_llvm_candidate}" CACHE PATH "Path to LLVM 7..11 CMake config")
+               break()
+            endif()
+         endforeach()
+      endif()
       # EOS VM OC requires LLVM, but move the check up here to a central location so that the EosioTester.cmakes
       # can be created with the exact version found
-      find_package(LLVM REQUIRED CONFIG)
-      if(LLVM_VERSION_MAJOR VERSION_LESS 7 OR LLVM_VERSION_MAJOR VERSION_GREATER_EQUAL 12)
-	      message(FATAL_ERROR "Spring requires an LLVM version 7 through 11")
+      find_package(LLVM QUIET CONFIG)
+      if(NOT LLVM_FOUND)
+         message(FATAL_ERROR "EOS VM OC requires LLVM 7 through 11, which was not found (llvm-11-dev is not in apt on Ubuntu 24.04/26.04). Run './scripts/install_llvm11.sh' to install static LLVM 11 into /opt/llvm-11, pass -DLLVM_DIR=/path/to/llvm-11/lib/cmake/llvm, or configure with -DENABLE_OC=OFF.")
       endif()
+      if(LLVM_VERSION_MAJOR VERSION_LESS 7 OR LLVM_VERSION_MAJOR VERSION_GREATER_EQUAL 12)
+         message(FATAL_ERROR "Spring EOS VM OC requires LLVM 7 through 11, but found LLVM ${LLVM_VERSION}. On Ubuntu 24.04/26.04, run './scripts/install_llvm11.sh' and pass -DLLVM_DIR=/opt/llvm-11/lib/cmake/llvm, or configure with -DENABLE_OC=OFF.")
+      endif()
+      message(STATUS "Found LLVM ${LLVM_VERSION} for EOS VM OC at ${LLVM_DIR}")
    endif()
 endif()
 
 if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT WIN32)
-   if(CMAKE_SYSTEM_PROCESSOR STREQUAL x86_64 OR CMAKE_SYSTEM_PROCESSOR STREQUAL amd64)
+   if(SPRING_TARGET_ARCH STREQUAL "x86_64" OR SPRING_TARGET_ARCH STREQUAL "amd64")
       list(APPEND EOSIO_WASM_RUNTIMES eos-vm eos-vm-jit)
    else()
       list(APPEND EOSIO_WASM_RUNTIMES eos-vm)
@@ -127,6 +178,9 @@ endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14.0)
   set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wthread-safety" )
+endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16.0)
+  set( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-literal-operator" )
 endif()
 
 option(EOSIO_ENABLE_DEVELOPER_OPTIONS "enable developer options for Spring" OFF)

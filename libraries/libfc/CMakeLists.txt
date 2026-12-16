@@ -69,10 +69,35 @@ file( GLOB_RECURSE fc_headers ${CMAKE_CURRENT_SOURCE_DIR} *.hpp *.h )
 
 add_library(fc ${fc_sources} ${fc_headers})
 
+if(APPLE AND SPRING_HOMEBREW_PREFIX)
+  find_path(GMP_INCLUDE_DIR NAMES gmp.h HINTS "${SPRING_HOMEBREW_PREFIX}/include" NO_DEFAULT_PATH)
+  find_library(GMP_LIBRARY gmp HINTS "${SPRING_HOMEBREW_PREFIX}/lib" NO_DEFAULT_PATH)
+endif()
 find_path(GMP_INCLUDE_DIR NAMES gmp.h)
 find_library(GMP_LIBRARY gmp)
 if(NOT GMP_LIBRARY MATCHES ${CMAKE_SHARED_LIBRARY_SUFFIX})
   message( FATAL_ERROR "GMP shared library not found" )
+endif()
+if(APPLE AND NOT SPRING_TARGET_ARCH STREQUAL "universal")
+  find_program(LIPO_EXECUTABLE lipo)
+  if(LIPO_EXECUTABLE)
+    execute_process(
+      COMMAND "${LIPO_EXECUTABLE}" -archs "${GMP_LIBRARY}"
+      RESULT_VARIABLE _gmp_lipo_res
+      OUTPUT_VARIABLE _gmp_archs
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+    )
+    set(_expected_macos_arch "${SPRING_TARGET_ARCH}")
+    if(_expected_macos_arch STREQUAL "aarch64")
+      set(_expected_macos_arch "arm64")
+    elseif(_expected_macos_arch STREQUAL "amd64")
+      set(_expected_macos_arch "x86_64")
+    endif()
+    if(_gmp_lipo_res EQUAL 0 AND NOT _gmp_archs MATCHES "(^| )${_expected_macos_arch}( |$)")
+      message(FATAL_ERROR "GMP library '${GMP_LIBRARY}' is built for '${_gmp_archs}', but target architecture is '${_expected_macos_arch}'. Install native GMP via Homebrew (e.g. 'brew install gmp') or pass -DGMP_LIBRARY=/path/to/libgmp.dylib.")
+    endif()
+  endif()
 endif()
 set(gmp_library_type SHARED)
 message(STATUS "GMP: ${GMP_LIBRARY}, ${GMP_INCLUDE_DIR}")
