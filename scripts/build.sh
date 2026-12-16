@@ -143,12 +143,40 @@ if [[ "${OS_NAME}" == "Darwin" ]]; then
   fi
 
   if [[ "${INSTALL_DEPS}" -eq 1 ]]; then
-    if [[ -z "${BREW_BIN}" ]]; then
-      echo "Error: Homebrew is required on macOS to install dependencies (https://brew.sh)." >&2
-      exit 1
+    if [[ "${HOST_ARCH}" == "x86_64" ]]; then
+      # Homebrew dropped prebuilt Intel x86_64 bottles in late 2026; only install missing tools
+      # and build GMP 6.3.0 directly from release tarball if libgmp.dylib is absent.
+      for tool in cmake ninja; do
+        if ! command -v "${tool}" >/dev/null 2>&1 && [[ -n "${BREW_BIN}" ]]; then
+          "${BREW_BIN}" install "${tool}"
+        fi
+      done
+      if [[ ! -f "/usr/local/lib/libgmp.dylib" ]]; then
+        echo "[build.sh] Building shared GMP 6.3.0 for macOS x86_64..."
+        GMP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/gmp-build.XXXXXX")"
+        curl -fL --retry 3 -o "${GMP_TMP}/gmp-6.3.0.tar.xz" "https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz" \
+          || curl -fL --retry 3 -o "${GMP_TMP}/gmp-6.3.0.tar.xz" "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz"
+        tar -xf "${GMP_TMP}/gmp-6.3.0.tar.xz" -C "${GMP_TMP}"
+        (
+          cd "${GMP_TMP}/gmp-6.3.0"
+          ./configure --prefix=/usr/local --enable-shared --disable-static
+          make -j"$(sysctl -n hw.ncpu)"
+          if [[ -w "/usr/local/lib" ]]; then
+            make install
+          else
+            sudo make install
+          fi
+        )
+        rm -rf "${GMP_TMP}"
+      fi
+    else
+      if [[ -z "${BREW_BIN}" ]]; then
+        echo "Error: Homebrew is required on macOS to install dependencies (https://brew.sh)." >&2
+        exit 1
+      fi
+      echo "[build.sh] Installing macOS (${HOST_ARCH}) dependencies via ${BREW_BIN}..."
+      "${BREW_BIN}" install gmp cmake ninja
     fi
-    echo "[build.sh] Installing macOS (${HOST_ARCH}) dependencies via ${BREW_BIN}..."
-    "${BREW_BIN}" install gmp cmake ninja
   fi
 
   if [[ -n "${BREW_PREFIX}" ]]; then
