@@ -1,6 +1,21 @@
 add_subdirectory( secp256k1 )
 add_subdirectory( libraries/bn256/src )
 add_subdirectory( libraries/bls12-381 )
+if(APPLE AND (SPRING_TARGET_ARCH STREQUAL "x86_64" OR CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+  # bls12-381/src/arithmetic.s uses Linux ELF directives (.type, .size, .note.GNU-stack) and unprefixed symbols;
+  # translate it at configure time to Mach-O x86_64 syntax without modifying the bls12-381 submodule.
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/libraries/bls12-381/src/arithmetic.s" _bls_asm)
+  string(REGEX REPLACE "(^|\n)[ \t]*\\.(type|size)[ \t][^\n]*" "" _bls_asm "${_bls_asm}")
+  string(REGEX REPLACE "(^|\n)[ \t]*\\.section[ \t]+\\.note\\.GNU-stack[^\n]*" "" _bls_asm "${_bls_asm}")
+  string(REGEX REPLACE "(_ZN9bls12_381[A-Za-z0-9_]+)" "_\\1" _bls_asm "${_bls_asm}")
+  set(_bls_macho_asm "${CMAKE_CURRENT_BINARY_DIR}/bls12_381_arithmetic_macho.s")
+  file(WRITE "${_bls_macho_asm}" "${_bls_asm}\n")
+  set_source_files_properties("${_bls_macho_asm}" PROPERTIES COMPILE_FLAGS "-Wno-unused-command-line-argument")
+  get_target_property(_bls_sources bls12-381 SOURCES)
+  list(FILTER _bls_sources EXCLUDE REGEX "arithmetic\\.s$")
+  list(APPEND _bls_sources "${_bls_macho_asm}")
+  set_target_properties(bls12-381 PROPERTIES SOURCES "${_bls_sources}")
+endif()
 add_subdirectory( libraries/boringssl )
 
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
