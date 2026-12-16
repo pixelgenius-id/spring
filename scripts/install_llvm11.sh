@@ -73,12 +73,38 @@ tar -xf "${WORKDIR}/${TARBALL}" -C "${WORKDIR}"
 
 LLVM_SRC="${WORKDIR}/llvm-project-${LLVM_VERSION}.src/llvm"
 
-# Patch installed public LLVM 11 headers so consumers (e.g. eos-vm-oc LLVMJIT.cpp)
-# also compile cleanly under GCC 13/14/15 on Ubuntu 24.04 - 26.04.
+# Patch LLVM 11 for CMake 4.x (Ubuntu 25.10 / 26.04) and GCC 13/14/15 headers:
+# 1. Bump cmake_minimum_required >= 3.16 and upgrade removed 'cmake_policy(SET CMP0... OLD)' calls to NEW.
+# 2. Ensure public headers consumed by eos-vm-oc explicitly include <cstdint>.
 python3 - "${LLVM_SRC}" <<'PY'
-import pathlib, sys
+import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
-for rel in ("include/llvm/Support/Signals.h", "include/llvm/ADT/SmallVector.h"):
+
+for cmake_file in [root / "CMakeLists.txt", *root.glob("cmake/**/*.cmake"), *root.glob("**/CMakeLists.txt")]:
+    if not cmake_file.is_file():
+        continue
+    txt = cmake_file.read_text(errors="ignore")
+    new_txt = re.sub(
+        r"cmake_minimum_required\s*\(\s*VERSION\s+[0-9.]+\s*\)",
+        "cmake_minimum_required(VERSION 3.16)",
+        txt,
+        flags=re.IGNORECASE,
+    )
+    new_txt = re.sub(
+        r"cmake_policy\s*\(\s*SET\s+(CMP0[0-9]{3})\s+OLD\s*\)",
+        r"cmake_policy(SET \1 NEW)",
+        new_txt,
+        flags=re.IGNORECASE,
+    )
+    if new_txt != txt:
+        cmake_file.write_text(new_txt)
+
+for rel in (
+    "include/llvm/Support/Signals.h",
+    "include/llvm/ADT/SmallVector.h",
+    "include/llvm/Support/ConvertUTF.h",
+    "include/llvm/Support/BinaryByteStream.h",
+):
     p = root / rel
     if p.exists():
         txt = p.read_text()
@@ -104,6 +130,7 @@ echo "[install_llvm11] Configuring static LLVM ${LLVM_VERSION} (jobs=${JOBS}, pr
 cmake -S "${LLVM_SRC}" \
       -B "${WORKDIR}/build" \
       "${GENERATOR_ARGS[@]}" \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_C_STANDARD=17 \
       -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
