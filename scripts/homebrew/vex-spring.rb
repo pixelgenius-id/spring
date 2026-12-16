@@ -26,9 +26,6 @@ class Spring < Formula
 
   depends_on "gmp"
 
-  conflicts_with "vex", because: "both install nodeos, cleos, and keosd binaries"
-  conflicts_with "eosio", because: "both install nodeos, cleos, and keosd binaries"
-
   def install
     if build.head? || Hardware::CPU.intel?
       system "git", "submodule", "update", "--init", "--recursive", "--depth", "1"
