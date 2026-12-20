@@ -1,7 +1,7 @@
 class Spring < Formula
   desc "Vexanium blockchain node and CLI tools (Spring Savanna consensus)"
   homepage "https://github.com/pixelgenius-id/spring"
-  version "1.2.2-beta.1"
+  version "1.2.3"
   license "MIT"
 
   on_macos do

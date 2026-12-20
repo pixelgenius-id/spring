@@ -88,7 +88,7 @@ git submodule update --init --recursive
 3. **Create macOS Tarball Package (Optional)**:
    ```bash
    cpack --config build/CPackConfig.cmake -B build
-   # Generates build/vex-spring-1.2.2-macos-arm64.tar.gz (or x86_64)
+   # Generates build/vex-spring-1.2.3-macos-arm64.tar.gz (or x86_64)
    ```
 
 ### Ubuntu 22.04 / 24.04 / 26.04
